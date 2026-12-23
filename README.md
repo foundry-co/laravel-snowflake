@@ -203,6 +203,39 @@ $connection->useRole('ANALYST');
 $connection->useSchema('STAGING');
 ```
 
+### Query Tags
+
+Tag every following statement of a connection so its cost can be read in Snowflake's query history. An array is encoded as JSON. The tag is sent as the statement's `QUERY_TAG` parameter, so no `ALTER SESSION` is run.
+
+```php
+$connection->useQueryTag(['page' => 'reports/index', 'user' => '42']);
+$connection->useQueryTag(null); // clear
+```
+
+Other statement parameters can be set for every statement with a `parameters` array in the connection config.
+
+### Native Bindings
+
+By default values are written into the statement as escaped literals. Set `native_bindings` on the connection to send them as typed, positional bindings of the SQL API instead, so no value is ever written into the statement text:
+
+```php
+'snowflake' => [
+    // ...
+    'native_bindings' => true,
+],
+```
+
+Booleans, integers and floats are bound as `BOOLEAN`, `FIXED` and `REAL`; everything else, dates included, as `TEXT`. `null` is written into the statement as `NULL`. An array or object given to the query builder is bound as one `TEXT` value of JSON inside `PARSE_JSON(?)`.
+
+The SQL API binds single values only. To pass an `ARRAY`, `OBJECT` or `VARIANT` to a procedure with a raw statement, bind the JSON text yourself and parse it in the statement:
+
+```php
+$connection->select(
+    'CALL MY_SCHEMA.MY_PROCEDURE(P_KEYS => PARSE_JSON(?), P_MODE => ?)',
+    [json_encode($keys), 'fast'],
+);
+```
+
 ### Transactions
 
 ```php

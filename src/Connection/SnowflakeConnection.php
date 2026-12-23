@@ -21,6 +21,7 @@ class SnowflakeConnection extends Connection
     protected SnowflakeApiClient $client;
     protected ?string $currentWarehouse = null;
     protected ?string $currentRole = null;
+    protected ?string $currentQueryTag = null;
     protected ?string $currentSchema = null;
 
     public function __construct($pdo, string $database = '', string $tablePrefix = '', array $config = [])
@@ -69,6 +70,7 @@ class SnowflakeConnection extends Connection
             'schema' => $this->currentSchema,
             'warehouse' => $this->currentWarehouse,
             'role' => $this->currentRole,
+            'parameters' => $this->currentQueryTag === null ? [] : ['QUERY_TAG' => $this->currentQueryTag],
         ];
     }
 
@@ -210,6 +212,22 @@ class SnowflakeConnection extends Connection
         $this->currentRole = $role;
 
         return $this;
+    }
+
+    /**
+     * Tag every following statement of this connection, or clear the tag.
+     * An array is encoded as JSON.
+     */
+    public function useQueryTag(string|array|null $tag): static
+    {
+        $this->currentQueryTag = is_array($tag) ? json_encode($tag, JSON_THROW_ON_ERROR) : $tag;
+
+        return $this;
+    }
+
+    public function getQueryTag(): ?string
+    {
+        return $this->currentQueryTag;
     }
 
     public function useSchema(string $schema): static

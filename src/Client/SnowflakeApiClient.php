@@ -30,10 +30,10 @@ final class SnowflakeApiClient
     public function execute(string $sql, array $bindings = [], array $context = []): SnowflakeResult
     {
         $requestId = (string) Str::uuid();
-        $interpolatedSql = $this->interpolateBindings($sql, $bindings);
+        [$statement, $nativeBindings] = $this->prepareStatement($sql, $bindings);
 
         $payload = [
-            'statement' => $interpolatedSql,
+            'statement' => $statement,
             'timeout' => $this->config['timeout'] ?? 0,
             'database' => $context['database'] ?? $this->config['database'],
             'schema' => $context['schema'] ?? $this->config['schema'] ?? 'PUBLIC',
@@ -42,6 +42,16 @@ final class SnowflakeApiClient
 
         if (! empty($context['role'] ?? $this->config['role'])) {
             $payload['role'] = $context['role'] ?? $this->config['role'];
+        }
+
+        if ($nativeBindings !== []) {
+            $payload['bindings'] = $nativeBindings;
+        }
+
+        $parameters = array_merge($this->config['parameters'] ?? [], $context['parameters'] ?? []);
+
+        if ($parameters !== []) {
+            $payload['parameters'] = $parameters;
         }
 
         try {
@@ -161,6 +171,44 @@ final class SnowflakeApiClient
         $account = $this->config['account'] ?? throw new SnowflakeException('Snowflake account is required');
 
         return "https://{$account}.snowflakecomputing.com";
+    }
+
+    /**
+     * Build the statement text and the SQL API bindings for a query.
+     *
+     * With `native_bindings` off (the default) values are written into the
+     * statement as literals. With it on, each value is sent as a typed
+     * binding, and no value is written into the statement, except NULL.
+     *
+     * @return array{0: string, 1: array<string, array{type: string, value: string}>}
+     */
+    private function prepareStatement(string $sql, array $bindings): array
+    {
+        if (! ($this->config['native_bindings'] ?? false)) {
+            return [$this->interpolateBindings($sql, $bindings), []];
+        }
+
+        if ($bindings === []) {
+            return [$sql, []];
+        }
+
+        $values = array_values($bindings);
+        $native = [];
+        $index = 0;
+
+        $statement = preg_replace_callback('/\?/', function () use ($values, &$index, &$native) {
+            $value = $values[$index++] ?? null;
+
+            if ($value === null) {
+                return 'NULL';
+            }
+
+            $native[(string) (count($native) + 1)] = $this->typeConverter->toBinding($value);
+
+            return is_array($value) || is_object($value) ? 'PARSE_JSON(?)' : '?';
+        }, $sql);
+
+        return [$statement, $native];
     }
 
     private function interpolateBindings(string $sql, array $bindings): string

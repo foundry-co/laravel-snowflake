@@ -12,6 +12,7 @@ use FoundryCo\Snowflake\Tests\TestCase;
 
 uses(TestCase::class)->in('Feature', 'Integration');
 uses()->in('Unit');
+uses(TestCase::class)->in('Unit/Client');
 
 /*
 |--------------------------------------------------------------------------

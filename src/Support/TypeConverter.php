@@ -287,4 +287,38 @@ final class TypeConverter
         // String - escape single quotes by doubling them
         return "'" . str_replace("'", "''", (string) $value) . "'";
     }
+
+    /**
+     * Convert a PHP value to a SQL API binding.
+     *
+     * The SQL API binds single values only. Arrays and objects are bound as
+     * one TEXT value of JSON, which the caller (or placeholder rewrite) wraps
+     * in PARSE_JSON(?). Dates are bound as text, as the literal form is.
+     *
+     * @return array{type: string, value: string}
+     */
+    public function toBinding(mixed $value): array
+    {
+        if (is_bool($value)) {
+            return ['type' => 'BOOLEAN', 'value' => $value ? 'true' : 'false'];
+        }
+
+        if (is_int($value)) {
+            return ['type' => 'FIXED', 'value' => (string) $value];
+        }
+
+        if (is_float($value)) {
+            return ['type' => 'REAL', 'value' => (string) $value];
+        }
+
+        if ($value instanceof \DateTimeInterface) {
+            return ['type' => 'TEXT', 'value' => $value->format('Y-m-d H:i:s.u')];
+        }
+
+        if (is_array($value) || is_object($value)) {
+            return ['type' => 'TEXT', 'value' => json_encode($value, JSON_THROW_ON_ERROR)];
+        }
+
+        return ['type' => 'TEXT', 'value' => (string) $value];
+    }
 }
